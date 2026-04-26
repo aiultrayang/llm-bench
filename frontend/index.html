@@ -1,0 +1,389 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>LLM Bench - LLM 性能基准测试系统</title>
+<link rel="stylesheet" href="/static/style.css">
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/chartjs-adapter-date-fns@3.0.0/dist/chartjs-adapter-date-fns.bundle.min.js"></script>
+</head>
+<body>
+<div class="app">
+<nav class="sidebar">
+    <h1>LLM Bench</h1>
+    <div class="subtitle">性能基准测试系统</div>
+    <button class="nav-btn active" data-page="new" onclick="showPage('new')">
+        <svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 4v16M4 12h16"/></svg>
+        新建测试
+    </button>
+    <button class="nav-btn" data-page="history" onclick="showPage('history')">
+        <svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 8v4l3 3M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+        历史记录
+    </button>
+    <button class="nav-btn" data-page="visualize" onclick="showPage('visualize')">
+        <svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 3v18h18M7 16l4-6 4 3 5-8"/></svg>
+        可视化对比
+    </button>
+    <button class="nav-btn" data-page="import" onclick="showPage('import')">
+        <svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4M7 10l5 5 5-5M12 15V3"/></svg>
+        导入数据
+    </button>
+    <button class="nav-btn" data-page="engines" onclick="showPage('engines')">
+        <svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"><path d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z"/><circle cx="12" cy="12" r="3"/></svg>
+        引擎配置
+    </button>
+</nav>
+
+<main class="main">
+    <!-- 新建测试页面 -->
+    <div class="page active" id="page-new">
+        <h2 style="margin-bottom:20px;font-size:24px;">新建性能测试</h2>
+        <div class="card">
+            <h2>基础配置</h2>
+            <div class="form-grid">
+                <div class="form-group">
+                    <label>测试名称</label>
+                    <input type="text" id="bench-name" placeholder="例如: Qwen3.6-27B KV量化对比">
+                </div>
+                <div class="form-group">
+                    <label>模型路径</label>
+                    <input type="text" id="model-path" placeholder="/mnt/ssd/models/Qwen3.6-27B" value="/mnt/ssd/models/Qwen3.6-27B">
+                </div>
+                <div class="form-group">
+                    <label>推理引擎</label>
+                    <select id="engine-select" multiple size="3">
+                        <option value="lmdeploy" selected>lmdeploy (TurboMind)</option>
+                        <option value="vllm">vLLM</option>
+                        <option value="llama_cpp">llama.cpp</option>
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label>输出 Token 数</label>
+                    <input type="number" id="output-tokens" value="128" min="1">
+                </div>
+                <div class="form-group full">
+                    <label>
+                        <input type="checkbox" id="auto-optimize" checked style="margin-right:6px;">
+                        自动优化对照测试 (自动生成多组配置并对比)
+                    </label>
+                </div>
+            </div>
+        </div>
+
+        <div class="card" id="engine-config-card">
+            <h2>引擎基础配置 <span id="engine-config-hint" style="font-size:12px;color:var(--text-secondary);font-weight:normal;"></span></h2>
+            <p style="font-size:12px;color:var(--text-secondary);margin-bottom:12px;">自动优化将基于以下基础配置生成多组对照测试，您可以修改参数</p>
+            
+            <!-- lmdeploy 配置 -->
+            <div class="form-grid" id="config-lmdeploy">
+                <div class="form-group">
+                    <label>TP (Tensor Parallel)</label>
+                    <input type="number" id="cfg-lmdeploy-tp" value="2" min="1">
+                </div>
+                <div class="form-group">
+                    <label>Max Batch Size</label>
+                    <input type="number" id="cfg-lmdeploy-batch" value="8" min="1">
+                </div>
+                <div class="form-group">
+                    <label>Data Type</label>
+                    <select id="cfg-lmdeploy-dtype">
+                        <option value="float16">float16</option>
+                        <option value="bfloat16">bfloat16</option>
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label>Max Prefill Tokens</label>
+                    <input type="number" id="cfg-lmdeploy-prefill" value="8192" min="512">
+                </div>
+                <div class="form-group">
+                    <label>CUDA Devices</label>
+                    <input type="text" id="cfg-lmdeploy-cuda" value="0,2" placeholder="0,2">
+                </div>
+            </div>
+
+            <!-- vLLM 配置 -->
+            <div class="form-grid" id="config-vllm" style="display:none;">
+                <div class="form-group">
+                    <label>TP (Tensor Parallel)</label>
+                    <input type="number" id="cfg-vllm-tp" value="2" min="1">
+                </div>
+                <div class="form-group">
+                    <label>Data Type</label>
+                    <select id="cfg-vllm-dtype">
+                        <option value="float16">float16</option>
+                        <option value="bfloat16">bfloat16</option>
+                        <option value="auto">auto</option>
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label>GPU Memory Util</label>
+                    <input type="number" id="cfg-vllm-gpu-mem" value="0.9" min="0.1" max="1" step="0.05">
+                </div>
+                <div class="form-group">
+                    <label>KV Cache Dtype</label>
+                    <select id="cfg-vllm-kv-dtype">
+                        <option value="auto">auto</option>
+                        <option value="fp8">fp8 (推荐)</option>
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label>CUDA Devices</label>
+                    <input type="text" id="cfg-vllm-cuda" value="0,2" placeholder="0,2">
+                </div>
+            </div>
+
+            <!-- llama.cpp 配置 -->
+            <div class="form-grid" id="config-llama_cpp" style="display:none;">
+                <div class="form-group">
+                    <label>N GPU Layers</label>
+                    <input type="number" id="cfg-llamacpp-ngl" value="999" min="0">
+                </div>
+                <div class="form-group">
+                    <label>Batch Size</label>
+                    <input type="number" id="cfg-llamacpp-batch" value="512" min="1">
+                </div>
+                <div class="form-group">
+                    <label>Context Length</label>
+                    <input type="number" id="cfg-llamacpp-ctx" value="32768" min="512">
+                </div>
+                <div class="form-group">
+                    <label>CUDA Device</label>
+                    <input type="text" id="cfg-llamacpp-cuda" value="0" placeholder="0">
+                </div>
+            </div>
+        </div>
+
+        <div class="card">
+            <h2>测试序列长度 (tokens)</h2>
+            <div class="form-group">
+                <label>快速预设</label>
+                <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px;">
+                    <button class="btn btn-outline" onclick="setTokens('short')">短序列 (1K-8K)</button>
+                    <button class="btn btn-outline" onclick="setTokens('medium')">中序列 (1K-32K)</button>
+                    <button class="btn btn-outline" onclick="setTokens('long')">长序列 (1K-64K)</button>
+                    <button class="btn btn-outline" onclick="setTokens('full')">全量 (1K-128K)</button>
+                </div>
+            </div>
+            <div class="form-grid" style="margin-top:12px;">
+                <div class="form-group">
+                    <label>起始 Token 数</label>
+                    <input type="number" id="input-start" value="1024" min="1" step="1024">
+                </div>
+                <div class="form-group">
+                    <label>步长 (Token)</label>
+                    <select id="input-step">
+                        <option value="512">512</option>
+                        <option value="1024" selected>1024</option>
+                        <option value="2048">2048</option>
+                        <option value="4096">4096</option>
+                        <option value="8192">8192</option>
+                        <option value="16384">16384</option>
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label>最大 Token 数</label>
+                    <input type="number" id="input-max" value="65536" min="1024" step="1024">
+                </div>
+                <div class="form-group">
+                    <label>预估测试点数</label>
+                    <input type="text" id="input-estimate" value="64 个点" readonly style="background:#1e293b;color:#94a3b8;">
+                </div>
+            </div>
+            <div style="margin-top:8px;font-size:12px;color:#94a3b8;">
+                生成的序列: <span id="token-preview">1024, 2048, 3072, ..., 65536</span>
+            </div>
+        </div>
+
+        <div class="btn-group">
+            <button class="btn btn-primary" onclick="startBench()">开始测试</button>
+            <button class="btn btn-outline" onclick="resetForm()">重置</button>
+        </div>
+
+        <div class="card" id="progress-card" style="display:none;">
+            <h2>测试进度</h2>
+            <div id="progress-info">准备中...</div>
+            <div class="progress-bar"><div class="fill" id="progress-fill" style="width:0%"></div></div>
+        </div>
+    </div>
+
+    <!-- 历史记录页面 -->
+    <div class="page" id="page-history">
+        <h2 style="margin-bottom:20px;font-size:24px;">历史测试记录</h2>
+        <div class="card">
+            <div class="table-wrap">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>ID</th>
+                            <th>名称</th>
+                            <th>模型</th>
+                            <th>引擎</th>
+                            <th>状态</th>
+                            <th>创建时间</th>
+                            <th>操作</th>
+                        </tr>
+                    </thead>
+                    <tbody id="history-table"></tbody>
+                </table>
+            </div>
+            <div class="empty-state" id="history-empty" style="display:none;">
+                <div class="icon">📊</div>
+                <p>暂无测试记录，点击"新建测试"开始</p>
+            </div>
+        </div>
+    </div>
+
+    <!-- 可视化页面 -->
+    <div class="page" id="page-visualize">
+        <h2 style="margin-bottom:20px;font-size:24px;">性能可视化对比</h2>
+        <div class="card">
+            <h2>选择会话</h2>
+            <select id="viz-session-select" onchange="loadViz(this.value)">
+                <option value="">-- 选择测试会话 --</option>
+            </select>
+        </div>
+
+        <div id="viz-content" style="display:none;">
+            <div class="card">
+                <h2>Prefill 速度对比</h2>
+                <div class="chart-container">
+                    <div class="chart-box"><canvas id="chart-prefill-speed"></canvas></div>
+                    <div class="chart-box"><canvas id="chart-prefill-time"></canvas></div>
+                </div>
+            </div>
+
+            <div class="card">
+                <h2>Decode 速度对比</h2>
+                <div class="chart-container">
+                    <div class="chart-box"><canvas id="chart-decode-speed"></canvas></div>
+                    <div class="chart-box"><canvas id="chart-decode-time"></canvas></div>
+                </div>
+            </div>
+
+            <div class="card">
+                <h2>配置对比结果</h2>
+                <div class="comparison-grid" id="comparison-grid"></div>
+            </div>
+
+            <div class="recommendation-box" id="recommendation-box">
+                <h3>优化建议</h3>
+                <pre id="recommendation-text">Loading...</pre>
+            </div>
+        </div>
+
+        <div class="empty-state" id="viz-empty">
+            <div class="icon">📈</div>
+            <p>请先选择测试会话查看可视化结果</p>
+        </div>
+    </div>
+
+    <!-- 导入数据页面 -->
+    <div class="page" id="page-import">
+        <h2 style="margin-bottom:20px;font-size:24px;">导入已有测试结果</h2>
+        <div class="card">
+            <h2>导入配置</h2>
+            <div class="form-grid">
+                <div class="form-group">
+                    <label>JSON 结果文件路径</label>
+                    <input type="text" id="import-path" placeholder="/path/to/results.json" value="/home/work/Documents/trae_projects/test/lmdeploy_perf_results_kv8.json">
+                </div>
+                <div class="form-group">
+                    <label>测试名称</label>
+                    <input type="text" id="import-name" placeholder="导入的测试" value="KV8 优化测试">
+                </div>
+                <div class="form-group">
+                    <label>模型路径</label>
+                    <input type="text" id="import-model" placeholder="/mnt/ssd/models/..." value="/mnt/ssd/models/Qwen3.6-27B">
+                </div>
+                <div class="form-group">
+                    <label>引擎</label>
+                    <select id="import-engine">
+                        <option value="lmdeploy" selected>lmdeploy</option>
+                        <option value="vllm">vLLM</option>
+                        <option value="llama_cpp">llama.cpp</option>
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label>配置标签</label>
+                    <input type="text" id="import-config-label" placeholder="KV8_quant8_cache0.8" value="KV8_quant8_cache0.8">
+                </div>
+            </div>
+            <div class="btn-group">
+                <button class="btn btn-primary" onclick="importData()">导入</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- 引擎配置页面 -->
+    <div class="page" id="page-engines">
+        <h2 style="margin-bottom:20px;font-size:24px;">引擎环境配置</h2>
+        
+        <div class="card">
+            <h2>引擎状态</h2>
+            <div id="engine-status-list" class="engine-status-grid">
+                <div class="loading">正在检测引擎...</div>
+            </div>
+        </div>
+
+        <div class="card">
+            <h2>环境配置</h2>
+            <p style="color:#888;font-size:14px;margin-bottom:15px;">配置各引擎的可执行文件路径和环境变量</p>
+            
+            <div class="tabs">
+                <button class="tab-btn active" onclick="showEngineTab('lmdeploy')">LMDeploy</button>
+                <button class="tab-btn" onclick="showEngineTab('vllm')">vLLM</button>
+                <button class="tab-btn" onclick="showEngineTab('llama_cpp')">llama.cpp</button>
+            </div>
+
+            <div id="engine-env-config">
+                <div class="form-grid">
+                    <div class="form-group">
+                        <label>可执行文件路径</label>
+                        <div class="path-input-group">
+                            <select id="env-executable-select" onchange="onPathSelect(this)">
+                                <option value="">-- 扫描或选择 --</option>
+                            </select>
+                            <input type="text" id="env-executable-path" placeholder="或手动输入路径">
+                        </div>
+                        <button class="btn btn-small" onclick="scanEnginePath()" style="margin-top:8px;">
+                            🔍 扫描系统
+                        </button>
+                    </div>
+                    <div class="form-group">
+                        <label>额外 PATH 路径</label>
+                        <input type="text" id="env-extra-paths" placeholder="/usr/local/cuda/bin:/opt/conda/bin">
+                    </div>
+                </div>
+                <div class="form-group" style="margin-top:10px;">
+                    <label>环境变量 <span style="color:#888;font-size:12px;">(每行一个: KEY=value)</span></label>
+                    <textarea id="env-vars" rows="4" placeholder="CUDA_VISIBLE_DEVICES=0,1&#10;LD_LIBRARY_PATH=/usr/local/cuda/lib64"></textarea>
+                </div>
+                <div class="btn-group" style="margin-top:15px;">
+                    <button class="btn btn-primary" onclick="saveEngineEnv()">保存配置</button>
+                    <button class="btn btn-secondary" onclick="testEngineEnv()">测试连接</button>
+                </div>
+            </div>
+        </div>
+
+        <div class="card">
+            <h2>参数列表 <span id="params-engine-name" style="color:#888;font-weight:normal;font-size:14px;"></span></h2>
+            <p style="color:#888;font-size:14px;margin-bottom:15px;">各引擎支持的全部可配置参数</p>
+            
+            <div class="tabs">
+                <button class="tab-btn active" onclick="showParamsTab('lmdeploy')">LMDeploy</button>
+                <button class="tab-btn" onclick="showParamsTab('vllm')">vLLM</button>
+                <button class="tab-btn" onclick="showParamsTab('llama_cpp')">llama.cpp</button>
+            </div>
+
+            <div id="engine-params-container">
+                <div class="loading">正在加载参数...</div>
+            </div>
+        </div>
+    </div>
+</main>
+</div>
+
+<script src="/static/app.js"></script>
+</body>
+</html>

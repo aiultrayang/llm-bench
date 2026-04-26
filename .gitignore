@@ -1,0 +1,4 @@
+llm-bench-venv/
+__pycache__/
+*.pyc
+*.sqlite3
